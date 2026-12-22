@@ -34,9 +34,9 @@ const ITEMS = ['Kue', 'Makanan Berat', 'Cemilan', 'Lauk', 'Buah Potong', 'Minuma
 let fItem = '', segar = () => {};
 const chips = () => `<div class="chips">${['', ...ITEMS].map(i => `<button type="button" data-chip="${i}" class="${fItem === i ? 'on' : ''}">${i || 'Semua'}</button>`).join('')}</div>`;
 const cocok = (x, q) => (!fItem || x.item === fItem) && (x.supplier + ' ' + x.produk).toLowerCase().includes(q.toLowerCase());
-function kelompok(list, tampil) {
+function kelompok(list, tampil, kaki = () => '') {
   const g = {}; list.forEach(x => (g[x.supplier] ||= []).push(x));
-  return Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<h3>${esc(n)}</h3>` + g[n].map(tampil).join('')).join('');
+  return Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<h3>${esc(n)}</h3>` + g[n].map(tampil).join('') + kaki(n)).join('');
 }
 const urut = l => [...l].sort((a, b) => a.item.localeCompare(b.item) || a.produk.localeCompare(b.produk));
 const fmt = t => t ? String(t).split('-').reverse().join('/') : 'Pilih tanggal';
@@ -139,7 +139,7 @@ function riwayat() {
   $('#ft').onchange = e => { fTgl = e.target.value; $('#hasil').innerHTML = isi(); };
 }
 function halProduk() {
-  const isi = () => kelompok(urut(D.produk.filter(p => cocok(p, cari))), p => baris(p.produk, `${p.item}, modal ${rp(p.modal)}${p.aktif ? '' : ' (nonaktif)'}`, rp(p.jual), `data-produk="${p.id}"`)) || kosong('Belum ada produk.');
+  const isi = () => kelompok(urut(D.produk.filter(p => cocok(p, cari))), p => baris(p.produk, `${p.item}, modal ${rp(p.modal)}${p.aktif ? '' : ' (nonaktif)'}`, rp(p.jual), `data-produk="${p.id}"`), n => `<button class="mini" data-hapussup="${esc(n)}">Hapus supplier</button>`) || kosong('Belum ada produk.');
   $('#isi').innerHTML = `<button class="utama" data-produk="">Tambah supplier atau produk</button><input id="q" placeholder="Cari supplier atau produk" value="${esc(cari)}">${chips()}<div id="hasil">${isi()}</div>`;
   segar = halProduk;
   $('#q').oninput = e => { cari = e.target.value; $('#hasil').innerHTML = isi(); };
@@ -208,6 +208,7 @@ document.onclick = e => {
   else if (d.jenis) pilih(d.jenis);
   else if (d.keluar !== undefined) formKeluar(d.keluar);
   else if (d.batalkeluar && confirm('Hapus pengeluaran ini?')) kirim('batalKeluar', { id: d.batalkeluar }, el);
+  else if (d.hapussup !== undefined) { if (confirm('Hapus supplier ' + d.hapussup + ' beserta semua produknya? Riwayat transaksi tetap tersimpan.')) kirim('hapusSupplier', { supplier: d.hapussup }, el); }
   else if (d.sup) formMasuk(d.sup);
   else if (d.pilih) formJual(d.pilih, d.j);
   else if (el.id === 'fab') formTransaksi();
