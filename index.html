@@ -20,6 +20,7 @@ nav button{border:0;background:none;font-size:14px}nav .on{color:#d7261e}
 dialog{border:0;border-radius:18px;width:min(94vw,440px);color:inherit}
 #toast{position:fixed;top:12px;left:16px;right:16px;padding:12px;border-radius:12px;color:#fff;text-align:center;z-index:9}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{width:auto;padding:8px 12px;margin:0}.chips .on{background:#d7261e;color:#fff}
+.tgl{display:block;position:relative;padding:13px;border-radius:12px;border:1px solid #eadfda;margin:4px 0;min-height:48px}.tgl input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0}
 [hidden]{display:none!important}
 </style></head><body>
 <header><div style="display:flex;align-items:center;gap:10px"><img src="logo.png" alt="" style="width:52px;height:52px;background:#fff;border-radius:12px;padding:3px"><h1>Lapak Serba 10.000</h1></div><button id="akun">Pengelola</button></header>
@@ -38,6 +39,10 @@ function kelompok(list, tampil) {
   return Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<h3>${esc(n)}</h3>` + g[n].map(tampil).join('')).join('');
 }
 const urut = l => [...l].sort((a, b) => a.item.localeCompare(b.item) || a.produk.localeCompare(b.produk));
+const fmt = t => t ? String(t).split('-').reverse().join('/') : 'Pilih tanggal';
+const tglInput = (attr, v) => `<span class="tgl"><span>${fmt(v)}</span><input type="date" ${attr} value="${v || ''}"></span>`;
+document.addEventListener('input', e => { if (e.target.type === 'date') e.target.previousElementSibling.textContent = fmt(e.target.value); });
+document.addEventListener('click', e => { if (e.target.type === 'date') try { e.target.showPicker(); } catch (x) {} });
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
@@ -99,16 +104,22 @@ function ringkas() {
   const akhir = periode === 'custom' ? sampai || h : h;
   const l = aktif.filter(r => r.tanggal >= awal && r.tanggal <= akhir);
   const t = k => l.reduce((s, r) => s + r[k], 0);
+  const kl = D.keluar.filter(k => !k.batal && k.tanggal >= awal && k.tanggal <= akhir).sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+  const totalKl = kl.reduce((s, k) => s + k.nominal, 0);
+  const perHari = jumlahkan(kl, k => k.tanggal, k => k.nominal);
+  const senin = d => geser(d, -((new Date(d).getUTCDay() + 6) % 7));
+  const label = d => grup === 'hari' ? fmt(d) : grup === 'minggu' ? 'Minggu ' + fmt(senin(d)) : d.slice(5, 7) + '/' + d.slice(0, 4);
   const hariOmzet = d => aktif.filter(r => r.tanggal === d).reduce((s, r) => s + r.omzet, 0);
   const sup = {}; l.forEach(r => { const s = sup[r.supplier] ||= { q: 0, m: 0 }; s.q += r.jumlah; s.m += r.modal; });
-  const tren = jumlahkan([...l].sort((a, b) => a.tanggal.localeCompare(b.tanggal)), r => r.tanggal.slice(0, grup === 'hari' ? 10 : 7), r => r.omzet);
+  const tren = jumlahkan([...l].sort((a, b) => a.tanggal.localeCompare(b.tanggal)), r => label(r.tanggal), r => r.omzet);
   $('#isi').innerHTML = `<select id="per">${[['hari', 'Hari ini'], ['minggu', 'Minggu ini'], ['bulan', 'Bulan ini'], ['custom', 'Pilih tanggal']].map(([v, n]) => `<option value="${v}" ${v === periode ? 'selected' : ''}>${n}</option>`).join('')}</select>
-  <div class="duo" ${periode === 'custom' ? '' : 'hidden'}><input type="date" id="dari" value="${dari}"><input type="date" id="sampai" value="${sampai}"></div>
-  <div class="duo">${[['Omzet', rp(t('omzet'))], ['Modal (hak supplier)', rp(t('modal'))], ['Profit', rp(t('profit'))], ['Terjual', t('jumlah') + ' pcs']].map(([n, v]) => `<div class="kartu">${n}<b>${v}</b></div>`).join('')}</div>
+  <div class="duo" ${periode === 'custom' ? '' : 'hidden'}>${tglInput('id="dari"', dari)}${tglInput('id="sampai"', sampai)}</div>
+  <div class="duo">${[['Omzet', rp(t('omzet'))], ['Modal (hak supplier)', rp(t('modal'))], ['Profit', rp(t('profit'))], ['Terjual', t('jumlah') + ' pcs'], ['Pengeluaran', rp(totalKl)], ['Profit bersih', rp(t('profit') - totalKl)]].map(([n, v]) => `<div class="kartu">${n}<b>${v}</b></div>`).join('')}</div>
+  <h3>Pengeluaran</h3>${Object.entries(perHari).map(([d, n]) => `<p><b>${fmt(d)}: ${rp(n)}</b></p>` + kl.filter(k => k.tanggal === d).map(k => baris(k.ket, 'Ketuk untuk ubah', rp(k.nominal), `data-keluar="${k.id}"`)).join('')).join('') || kosong('Belum ada pengeluaran.')}
   <h3>Hari ini dan kemarin</h3>${grafik({ 'Hari ini': hariOmzet(h), Kemarin: hariOmzet(geser(h, -1)) }, rp)}
   <h3>Per supplier</h3>${Object.entries(sup).map(([n, s]) => baris(n, s.q + ' pcs terjual, setor ke supplier', rp(s.m))).join('') || kosong('Belum ada penjualan.')}
   <h3>Pemasukan per item</h3>${grafik(jumlahkan(l, r => r.supplier + ' - ' + r.item, r => r.omzet), rp)}
-  <h3>Tren omzet</h3><select id="grup"><option value="hari">Harian</option><option value="bulan" ${grup === 'bulan' ? 'selected' : ''}>Bulanan</option></select>${grafik(tren, rp)}`;
+  <h3>Tren omzet</h3><select id="grup"><option value="hari">Harian</option><option value="minggu" ${grup === 'minggu' ? 'selected' : ''}>Mingguan</option><option value="bulan" ${grup === 'bulan' ? 'selected' : ''}>Bulanan</option></select>${grafik(tren, rp)}`;
   $('#per').onchange = e => { periode = e.target.value; ringkas(); };
   $('#grup').onchange = e => { grup = e.target.value; ringkas(); };
   $('#dari').onchange = e => { dari = e.target.value; ringkas(); };
@@ -121,8 +132,8 @@ function halStok() {
 }
 function riwayat() {
   const isi = () => kelompok(D.rows.filter(r => (!fTgl || r.tanggal === fTgl) && cocok(r, cari)).reverse().slice(0, 100),
-    r => baris(r.produk, `${r.item}, ${r.tanggal}, ${r.jenis}${r.batal ? ' (Dibatalkan)' : ''} ${r.catatan}`, r.jumlah + ' pcs', r.batal ? '' : `data-ubah="${r.id}"`)) || kosong('Tidak ada transaksi.');
-  $('#isi').innerHTML = `<input id="q" placeholder="Cari supplier atau produk" value="${esc(cari)}"><input type="date" id="ft" value="${fTgl}">${chips()}<div id="hasil">${isi()}</div>`;
+    r => baris(r.produk, `${r.item}, ${fmt(r.tanggal)}, ${r.jenis}${r.batal ? ' (Dibatalkan)' : ''} ${r.catatan}`, r.jumlah + ' pcs', r.batal ? '' : `data-ubah="${r.id}"`)) || kosong('Tidak ada transaksi.');
+  $('#isi').innerHTML = `<input id="q" placeholder="Cari supplier atau produk" value="${esc(cari)}">${tglInput('id="ft"', fTgl)}${chips()}<div id="hasil">${isi()}</div>`;
   segar = riwayat;
   $('#q').oninput = e => { cari = e.target.value; $('#hasil').innerHTML = isi(); };
   $('#ft').onchange = e => { fTgl = e.target.value; $('#hasil').innerHTML = isi(); };
@@ -143,11 +154,11 @@ function dialog(html, simpan) {
   d.querySelector('form').onsubmit = e => { e.preventDefault(); simpan(Object.fromEntries(new FormData(e.target)), e.submitter); };
   if (!d.open) d.showModal();
 }
-const inp = (n, l, v = '', t = 'text', x = 'required') => `<label>${l}<input name="${n}" type="${t}" value="${esc(v)}" ${x}></label>`;
+const inp = (n, l, v = '', t = 'text', x = 'required') => t === 'date' ? `<label>${l}${tglInput(`name="${n}" ${x}`, v)}</label>` : `<label>${l}<input name="${n}" type="${t}" value="${esc(v)}" ${x}></label>`;
 const num = 'required min="0" inputmode="numeric"', qty = 'required min="1" inputmode="numeric"';
 function formTransaksi() {
   fItem = '';
-  buka(`<h3>Tambah transaksi</h3>${[['Masuk', 'Stok masuk'], ['Terjual', 'Terjual'], ['Kembali', 'Dikembalikan']].map(([v, n]) => `<button class="utama" data-jenis="${v}">${n}</button>`).join('')}`);
+  buka(`<h3>Tambah transaksi</h3>${[['Masuk', 'Stok masuk'], ['Terjual', 'Terjual'], ['Kembali', 'Dikembalikan']].map(([v, n]) => `<button class="utama" data-jenis="${v}">${n}</button>`).join('')}<button class="utama" data-keluar="">Pengeluaran</button>`);
 }
 function pilih(jenis, q = '') {
   const aktif = D.produk.filter(p => p.aktif);
@@ -173,6 +184,11 @@ function formJual(pid, jenis) {
   dialog(`<h3>${jenis}: ${esc(p.produk)}</h3><p>${esc(p.supplier)}, sisa ${sisaHari(pid)} pcs</p>${inp('jumlah', 'Jumlah', 1, 'number', qty)}${inp('tanggal', 'Tanggal', D.hariIni, 'date')}${inp('catatan', 'Catatan (opsional)', '', 'text', '')}`,
     (f, b) => kirim('catat', { ...f, pid, jenis }, b));
 }
+function formKeluar(id) {
+  const k = D.keluar.find(k => k.id === id) || {};
+  dialog(`<h3>Pengeluaran</h3>${inp('ket', 'Keterangan', k.ket)}${inp('nominal', 'Nominal (Rp)', k.nominal, 'number', qty)}${inp('tanggal', 'Tanggal', k.tanggal || D.hariIni, 'date')}${id ? `<button type="button" data-batalkeluar="${id}">Hapus pengeluaran</button>` : ''}`,
+    (f, b) => kirim('keluar', { ...f, id }, b));
+}
 function formUbah(id) {
   const r = D.rows.find(r => r.id === id);
   dialog(`<h3>${esc(r.produk)} (${r.jenis})</h3>${inp('jumlah', 'Jumlah', r.jumlah, 'number', qty)}${inp('catatan', 'Catatan', r.catatan, 'text', '')}<button type="button" data-batal="${id}">Hapus transaksi</button>`,
@@ -185,11 +201,13 @@ function formProduk(id) {
     (f, b) => kirim('produk', { ...f, id, aktif: !!f.aktif }, b));
 }
 document.onclick = e => {
-  const el = e.target.closest('button,[data-ubah],[data-produk],[data-pilih]'); if (!el) return;
+  const el = e.target.closest('button,[data-ubah],[data-produk],[data-pilih],[data-keluar]'); if (!el) return;
   const d = el.dataset;
   if (d.tab) { tab = d.tab; cari = ''; fItem = ''; gambar(); }
   else if (d.chip !== undefined) { fItem = d.chip; el.closest('dialog') ? segar() : gambar(); }
   else if (d.jenis) pilih(d.jenis);
+  else if (d.keluar !== undefined) formKeluar(d.keluar);
+  else if (d.batalkeluar && confirm('Hapus pengeluaran ini?')) kirim('batalKeluar', { id: d.batalkeluar }, el);
   else if (d.sup) formMasuk(d.sup);
   else if (d.pilih) formJual(d.pilih, d.j);
   else if (el.id === 'fab') formTransaksi();
@@ -205,5 +223,6 @@ document.onclick = e => {
   });
 };
 muat();
+setInterval(() => { const h = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Makassar' }); if (token && D && D.hariIni !== h && !$('#dlg').open) muat(); }, 30000);
 setInterval(() => { if (!token && !document.hidden && document.activeElement.id !== 'q') muat(); }, 30000);
 </script></body></html>
