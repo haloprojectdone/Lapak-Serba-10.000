@@ -19,15 +19,25 @@ nav button{border:0;background:none;font-size:14px}nav .on{color:#d7261e}
 #fab{position:fixed;right:16px;bottom:calc(72px + env(safe-area-inset-bottom));width:auto;border-radius:30px;padding:14px 20px}
 dialog{border:0;border-radius:18px;width:min(94vw,440px);color:inherit}
 #toast{position:fixed;top:12px;left:16px;right:16px;padding:12px;border-radius:12px;color:#fff;text-align:center;z-index:9}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{width:auto;padding:8px 12px;margin:0}.chips .on{background:#d7261e;color:#fff}
 [hidden]{display:none!important}
 </style></head><body>
-<header><h1>Lapak Seba 10.000</h1><button id="akun">Pengelola</button></header>
+<header><div style="display:flex;align-items:center;gap:10px"><img src="logo.png" alt="" style="width:52px;height:52px;background:#fff;border-radius:12px;padding:3px"><h1>Lapak Serba 10.000</h1></div><button id="akun">Pengelola</button></header>
 <main id="isi">Memuat…</main>
 <button id="fab" class="utama" hidden>+ Tambah Transaksi</button>
 <nav id="nav" hidden></nav><div id="toast" hidden></div>
 <dialog id="dlg"></dialog>
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbxdkrX3hNFA99V3Vb-dVfnyw-uug5O0lStZt5F6GKMc-oI-Teu4NSP9hbwgnORtAt1s/exec';
+const ITEMS = ['Kue', 'Makanan Berat', 'Cemilan', 'Lauk', 'Buah Potong', 'Minuman'];
+let fItem = '', segar = () => {};
+const chips = () => `<div class="chips">${['', ...ITEMS].map(i => `<button type="button" data-chip="${i}" class="${fItem === i ? 'on' : ''}">${i || 'Semua'}</button>`).join('')}</div>`;
+const cocok = (x, q) => (!fItem || x.item === fItem) && (x.supplier + ' ' + x.produk).toLowerCase().includes(q.toLowerCase());
+function kelompok(list, tampil) {
+  const g = {}; list.forEach(x => (g[x.supplier] ||= []).push(x));
+  return Object.keys(g).sort((a, b) => a.localeCompare(b)).map(n => `<h3>${esc(n)}</h3>` + g[n].map(tampil).join('')).join('');
+}
+const urut = l => [...l].sort((a, b) => a.item.localeCompare(b.item) || a.produk.localeCompare(b.produk));
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
@@ -110,29 +120,58 @@ function halStok() {
   $('#isi').innerHTML = Object.entries(g).map(([s, l]) => `<h3>${esc(s)}</h3>${l.map(([p, n]) => baris(p.produk, p.item, n + ' pcs')).join('')}<button data-kembali="${esc(s)}">Kembalikan semua sisa</button>`).join('') || kosong('Belum ada stok. Tekan Tambah Transaksi, pilih Stok masuk.');
 }
 function riwayat() {
-  const isi = () => D.rows.filter(r => (!fTgl || r.tanggal === fTgl) && (r.supplier + ' ' + r.produk).toLowerCase().includes(cari.toLowerCase())).reverse().slice(0, 100)
-    .map(r => baris(r.produk, `${r.tanggal}, ${r.supplier}, ${r.jenis}${r.batal ? ' (Dibatalkan)' : ''} ${r.catatan}`, r.jumlah + ' pcs', r.batal ? '' : `data-ubah="${r.id}"`)).join('') || kosong('Tidak ada transaksi.');
-  $('#isi').innerHTML = `<input id="q" placeholder="Cari supplier atau produk" value="${esc(cari)}"><input type="date" id="ft" value="${fTgl}"><div id="hasil">${isi()}</div>`;
+  const isi = () => kelompok(D.rows.filter(r => (!fTgl || r.tanggal === fTgl) && cocok(r, cari)).reverse().slice(0, 100),
+    r => baris(r.produk, `${r.item}, ${r.tanggal}, ${r.jenis}${r.batal ? ' (Dibatalkan)' : ''} ${r.catatan}`, r.jumlah + ' pcs', r.batal ? '' : `data-ubah="${r.id}"`)) || kosong('Tidak ada transaksi.');
+  $('#isi').innerHTML = `<input id="q" placeholder="Cari supplier atau produk" value="${esc(cari)}"><input type="date" id="ft" value="${fTgl}">${chips()}<div id="hasil">${isi()}</div>`;
+  segar = riwayat;
   $('#q').oninput = e => { cari = e.target.value; $('#hasil').innerHTML = isi(); };
   $('#ft').onchange = e => { fTgl = e.target.value; $('#hasil').innerHTML = isi(); };
 }
 function halProduk() {
-  $('#isi').innerHTML = `<button class="utama" data-produk="">Tambah supplier atau produk</button>` + D.produk.map(p => baris(p.produk, `${p.supplier}, ${p.item}, modal ${rp(p.modal)}${p.aktif ? '' : ' (nonaktif)'}`, rp(p.jual), `data-produk="${p.id}"`)).join('');
+  const isi = () => kelompok(urut(D.produk.filter(p => cocok(p, cari))), p => baris(p.produk, `${p.item}, modal ${rp(p.modal)}${p.aktif ? '' : ' (nonaktif)'}`, rp(p.jual), `data-produk="${p.id}"`)) || kosong('Belum ada produk.');
+  $('#isi').innerHTML = `<button class="utama" data-produk="">Tambah supplier atau produk</button><input id="q" placeholder="Cari supplier atau produk" value="${esc(cari)}">${chips()}<div id="hasil">${isi()}</div>`;
+  segar = halProduk;
+  $('#q').oninput = e => { cari = e.target.value; $('#hasil').innerHTML = isi(); };
+}
+function buka(html) {
+  const d = $('#dlg'); d.innerHTML = html + '<button type="button" data-tutup>Tutup</button>';
+  if (!d.open) d.showModal();
 }
 function dialog(html, simpan) {
   const d = $('#dlg');
   d.innerHTML = `<form>${html}<button class="utama">Simpan</button><button type="button" data-tutup>Tutup</button></form>`;
   d.querySelector('form').onsubmit = e => { e.preventDefault(); simpan(Object.fromEntries(new FormData(e.target)), e.submitter); };
-  d.showModal();
+  if (!d.open) d.showModal();
 }
 const inp = (n, l, v = '', t = 'text', x = 'required') => `<label>${l}<input name="${n}" type="${t}" value="${esc(v)}" ${x}></label>`;
 const num = 'required min="0" inputmode="numeric"', qty = 'required min="1" inputmode="numeric"';
 function formTransaksi() {
-  const nama = p => `${p.supplier} - ${p.produk}`, aktif = D.produk.filter(p => p.aktif);
-  dialog(`<select name="jenis"><option>Terjual</option><option value="Masuk">Stok masuk</option><option value="Kembali">Dikembalikan</option></select>
-  <label>Produk<input name="nama" list="dp" placeholder="Ketik supplier atau produk" required></label><datalist id="dp">${aktif.map(p => `<option value="${esc(nama(p))}">`).join('')}</datalist>
-  ${inp('jumlah', 'Jumlah', 1, 'number', qty)}${inp('tanggal', 'Tanggal', D.hariIni, 'date')}${inp('catatan', 'Catatan (opsional)', '', 'text', '')}`,
-  (f, b) => { const p = aktif.find(p => nama(p) === f.nama); p ? kirim('catat', { ...f, pid: p.id }, b) : toast('Pilih produk dari daftar', true); });
+  fItem = '';
+  buka(`<h3>Tambah transaksi</h3>${[['Masuk', 'Stok masuk'], ['Terjual', 'Terjual'], ['Kembali', 'Dikembalikan']].map(([v, n]) => `<button class="utama" data-jenis="${v}">${n}</button>`).join('')}`);
+}
+function pilih(jenis, q = '') {
+  const aktif = D.produk.filter(p => p.aktif);
+  const isi = () => {
+    if (jenis === 'Masuk') return [...new Set(aktif.map(p => p.supplier))].sort((a, b) => a.localeCompare(b))
+      .filter(n => n.toLowerCase().includes(q.toLowerCase())).map(n => `<button data-sup="${esc(n)}">${esc(n)}</button>`).join('') || kosong('Supplier belum ada.');
+    return kelompok(urut(aktif.filter(p => cocok(p, q) && sisaHari(p.id) > 0)), p => baris(p.produk, `${p.item}, sisa ${sisaHari(p.id)}`, rp(p.jual), `data-pilih="${p.id}" data-j="${jenis}"`)) || kosong('Tidak ada stok hari ini.');
+  };
+  buka(`<input id="cp" placeholder="${jenis === 'Masuk' ? 'Ketik beberapa huruf nama supplier' : 'Cari supplier atau produk'}" value="${esc(q)}">${jenis === 'Masuk' ? '<button data-produk="">Supplier baru</button>' : chips()}<div id="list">${isi()}</div>`);
+  segar = () => pilih(jenis, q);
+  $('#cp').oninput = e => { q = e.target.value; $('#list').innerHTML = isi(); };
+}
+function formMasuk(sup) {
+  const l = urut(D.produk.filter(p => p.aktif && p.supplier === sup));
+  dialog(`<h3>Stok masuk: ${esc(sup)}</h3>${inp('tanggal', 'Tanggal', D.hariIni, 'date')}<p>Isi jumlah produk yang dibawa saja.</p>${l.map(p => inp(p.id, `${esc(p.produk)} (${esc(p.item)})`, '', 'number', 'min="1" inputmode="numeric"')).join('')}`,
+    ({ tanggal, ...f }, b) => {
+      const daftar = Object.entries(f).filter(([, n]) => n).map(([pid, jumlah]) => ({ pid, jumlah }));
+      daftar.length ? kirim('masuk', { tanggal, daftar }, b) : toast('Isi minimal satu jumlah', true);
+    });
+}
+function formJual(pid, jenis) {
+  const p = D.produk.find(p => p.id === pid);
+  dialog(`<h3>${jenis}: ${esc(p.produk)}</h3><p>${esc(p.supplier)}, sisa ${sisaHari(pid)} pcs</p>${inp('jumlah', 'Jumlah', 1, 'number', qty)}${inp('tanggal', 'Tanggal', D.hariIni, 'date')}${inp('catatan', 'Catatan (opsional)', '', 'text', '')}`,
+    (f, b) => kirim('catat', { ...f, pid, jenis }, b));
 }
 function formUbah(id) {
   const r = D.rows.find(r => r.id === id);
@@ -141,14 +180,18 @@ function formUbah(id) {
 }
 function formProduk(id) {
   const p = D.produk.find(p => p.id === id) || {};
-  dialog(inp('supplier', 'Supplier', p.supplier) + inp('item', 'Item (Kue, Cemilan, …)', p.item) + inp('produk', 'Produk', p.produk) + inp('jual', 'Harga jual', p.jual, 'number', num) + inp('modal', 'Modal (diterima supplier)', p.modal, 'number', num)
+  dialog(inp('supplier', 'Supplier', p.supplier, 'text', 'required list="ds"') + `<datalist id="ds">${[...new Set(D.produk.map(x => x.supplier))].map(n => `<option value="${esc(n)}">`).join('')}</datalist>` + `<label>Item<select name="item" required><option value="">Pilih item</option>${ITEMS.map(i => `<option ${p.item === i ? 'selected' : ''}>${i}</option>`).join('')}</select></label>` + inp('produk', 'Produk', p.produk) + inp('jual', 'Harga jual', p.jual, 'number', num) + inp('modal', 'Modal (diterima supplier)', p.modal, 'number', num)
     + `<label>Status<select name="aktif"><option value="1">Aktif</option><option value="" ${p.aktif === false ? 'selected' : ''}>Nonaktif</option></select></label>`,
     (f, b) => kirim('produk', { ...f, id, aktif: !!f.aktif }, b));
 }
 document.onclick = e => {
-  const el = e.target.closest('button,[data-ubah],[data-produk]'); if (!el) return;
+  const el = e.target.closest('button,[data-ubah],[data-produk],[data-pilih]'); if (!el) return;
   const d = el.dataset;
-  if (d.tab) { tab = d.tab; cari = ''; gambar(); }
+  if (d.tab) { tab = d.tab; cari = ''; fItem = ''; gambar(); }
+  else if (d.chip !== undefined) { fItem = d.chip; el.closest('dialog') ? segar() : gambar(); }
+  else if (d.jenis) pilih(d.jenis);
+  else if (d.sup) formMasuk(d.sup);
+  else if (d.pilih) formJual(d.pilih, d.j);
   else if (el.id === 'fab') formTransaksi();
   else if (d.ubah) formUbah(d.ubah);
   else if (d.produk !== undefined) formProduk(d.produk);
